@@ -18,7 +18,8 @@ import { Tutorial } from './ui/tutorial';
 import { KeepsUI } from './ui/keepsUi';
 import * as K from './engine/keeps';
 import { Input } from './input';
-import { settings } from './settings';
+import { settings, type Settings } from './settings';
+import { clearMatch, loadMatch, saveMatch } from './save';
 import { TabletopCursor, type CursorBadge } from './ui/cursor';
 import { openSettings, renderCustomStatus } from './ui/settingsModal';
 import { RES_COLORS, RES_LABEL, DEV_LABEL, resourceIconURL } from './ui/icons';
@@ -31,6 +32,8 @@ export class Controller {
   private seed = 1;
   private pers: (Personality | null)[] = [null, ...PERSONALITIES.slice(0, 3)];
   private mem: BotMemory[] = [0, 1, 2, 3].map(() => freshMemory());
+  private persist = false;
+  private saveTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private choice: NewGameChoice = { name: 'Wanderer', seed: 1, players: 4, config: { ...DEFAULT_CONFIG } };
   /** First leg of a two-step pick (ship to move). */
   private moveFrom = -1;
@@ -95,8 +98,6 @@ export class Controller {
       this.scene.panSensitivity = st.panSensitivity;
       this.scene.applyQuality(st.quality);
       this.cursor.setEnabled(st.customCursor);
-      // House rule applies live to the game in progress as well as to new games.
-      if (this.s) this.s.config.playerTrades = st.playerTrades;
       if (this.s) this.refresh();
     });
     this.scene.input = this.input;
@@ -168,29 +169,60 @@ export class Controller {
     this.scene.setPickMode(null);
     this.choice.seed = Math.floor(Math.random() * 1e6);
     this.choice.config.turnRule = settings.get().fiveSixRule;
+    this.choice.config.allowPlayerTrading = settings.get().allowPlayerTrading;
     this.hud.showNewGame(PERSONALITIES, this.choice, (c) => {
       this.sfx.unlock();
       this.choice = c;
-      if (c.config.turnRule !== settings.get().fiveSixRule) settings.set({ fiveSixRule: c.config.turnRule });
-      this.newGame(c.seed, c.name, c.config, c.players);
+      const remember: Partial<Settings> = {};
+      if (c.config.turnRule !== settings.get().fiveSixRule) remember.fiveSixRule = c.config.turnRule;
+      if (c.config.allowPlayerTrading !== settings.get().allowPlayerTrading) remember.allowPlayerTrading = c.config.allowPlayerTrading;
+      if (Object.keys(remember).length) settings.set(remember);
+      this.newGame(c.seed, c.name, c.config, c.players, true);
       const mods = [c.config.tides ? 'tides' : '', c.config.keeps ? 'keeps' : '', c.players > 4 ? 'grand' : ''].filter(Boolean);
       const unseen = mods.filter((x) => !settings.get().seenTutorials[x]);
       if (unseen.length) this.hud.banner(`First time with this expansion? <button class="link" data-tut="${unseen[0]}">Start the quick tutorial</button>`, (id) => this.startTutorial(id));
     }, (id) => this.startTutorial(id), Object.keys(settings.get().seenTutorials));
   }
 
-  newGame(seed: number, name = 'Wanderer', config: Partial<GameConfig> = {}, players = 4) {
-    config = { ...config, playerTrades: config.playerTrades ?? settings.get().playerTrades };
+  /**
+   * Start a match. `persist` marks a real match from the New Game dialog: it is saved after every
+   * action so a reload resumes it. Other boards (the backdrop behind the start screen, tutorial
+   * set-ups) are not saved.
+   */
+  newGame(seed: number, name = 'Wanderer', config: Partial<GameConfig> = {}, players = 4, persist = false) {
+    const bots = PERSONALITIES.slice(0, players - 1);
+    const state = createGame(seed, [
+      { name, isHuman: true },
+      ...bots.map((p) => ({ name: p.name, isHuman: false })),
+    ], config);
+    this.begin(seed, state, persist);
+  }
+
+  /** Resume the match saved in localStorage, if any. Returns false when there is none. */
+  resume(): boolean {
+    const m = loadMatch();
+    if (!m) return false;
+    try {
+      this.begin(m.seed, m.state, true);
+    } catch (e) {
+      console.warn('Saved match could not be restored', e);
+      clearMatch();
+      return false;
+    }
+    const off = !playerTradesOn(this.s) ? ' Player trading is disabled for this match.' : '';
+    this.hud.toast(`Resumed your match.${off}`);
+    return true;
+  }
+
+  private begin(seed: number, state: GameState, persist: boolean) {
     this.generation++;
     document.querySelectorAll('.backdrop').forEach((b) => b.remove()); // stale game-over / choice modals
     this.seed = seed;
     seedBotNoise(seed);
-    const bots = PERSONALITIES.slice(0, players - 1);
-    this.pers = [null, ...bots];
-    this.s = createGame(seed, [
-      { name, isHuman: true },
-      ...bots.map((p) => ({ name: p.name, isHuman: false })),
-    ], config);
+    this.pers = [null, ...PERSONALITIES.slice(0, state.players.length - 1)];
+    this.s = state;
+    this.persist = persist;
+    if (persist) saveMatch(seed, state); else clearMatch();
     this.mem = this.s.players.map(() => freshMemory());
     this.lastAction = this.s.players.map(() => '');
     this.mode = null;
@@ -204,6 +236,15 @@ export class Controller {
   }
 
   // ───────────────────────── core loop ─────────────────────────
+
+  /** Coalesce saves so Instant bot speed doesn't serialise the state on every action. */
+  private save() {
+    if (!this.persist || this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = 0;
+      if (this.persist) { if (this.s.phase === 'gameOver') clearMatch(); else saveMatch(this.seed, this.s); }
+    }, 200);
+  }
 
   private refresh() {
     const cur = this.s.current;
@@ -223,6 +264,7 @@ export class Controller {
     if (err) { this.hud.toast(err); this.sfx.deny(); return false; }
     const actor = a.type === 'discard' || a.type === 'goldPick' ? a.player : this.s.current;
     const ev = applyAction(this.s, a);
+    this.save();
     this.describe(actor, a);
     this.busy = true;
     this.refresh();
@@ -640,6 +682,7 @@ export class Controller {
           if (d.kind === 'action' && !validate(this.s, d.action)) applyAction(this.s, d.action);
           else if (d.kind === 'action') break;
         }
+        this.save();
         this.scene.setPickMode(null);
         this.scene.buildBoard(this.s, this.seed);
         this.hud.setDice(this.s.dice, this.s.keeps ? this.s.keeps.event : undefined);

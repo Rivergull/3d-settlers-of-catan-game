@@ -40,8 +40,8 @@ export interface Settings {
   master: number; sfx: number; ui: number; ambient: number; muted: boolean;
   speed: 0 | 1 | 2; follow: boolean; customCursor: boolean; panSensitivity: number; showFps: boolean; quality: Quality;
   fiveSixRule: 'paired' | 'sbp';
-  /** Allow card trades between players (bank/harbour trades always allowed). */
-  playerTrades: boolean;
+  /** Last "Allow Player-to-Player Trading" choice in the New Game dialog (the rule itself lives in each match). */
+  allowPlayerTrading: boolean;
   bindings: Bindings;
   seenTutorials: Record<string, boolean>;
   /** Appearance */
@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   master: 0.8, sfx: 0.8, ui: 0.6, ambient: 0.35, muted: false,
   speed: 1, follow: true, customCursor: true, panSensitivity: 1, showFps: false, quality: 'high',
   fiveSixRule: 'paired',
-  playerTrades: true,
+  allowPlayerTrading: true,
   bindings: structuredClone(DEFAULT_BINDINGS),
   seenTutorials: {},
   tabletop: 'oak', border: 'walnut', theme: 'classic', snow: true, themePresets: true, prevLook: null,
@@ -77,6 +77,10 @@ class Store {
   constructor() {
     let saved: Partial<Settings> = {};
     try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* corrupt or unavailable storage */ }
+    // Older builds kept a live "playerTrades" setting: carry its value over as the New Game default.
+    const legacy = saved as Partial<Settings> & { playerTrades?: boolean };
+    if (legacy.allowPlayerTrading === undefined && typeof legacy.playerTrades === 'boolean') saved.allowPlayerTrading = legacy.playerTrades;
+    delete legacy.playerTrades;
     this.data = { ...structuredClone(DEFAULT_SETTINGS), ...saved };
     this.data.bindings = { ...structuredClone(DEFAULT_BINDINGS), ...(saved.bindings ?? {}) };
   }

@@ -30,8 +30,12 @@
 - **Procedural music** (Settings → Audio or the ♪ button): Holiday Theme, Chill Lo-Fi and Chill Café Shop, or Off. All
   synthesised live with a lookahead scheduler, warm filtering, delay/reverb, swing and humanisation, with 0.8 s crossfades
   and no audio files.
-- **Trading between players** can be switched off in Settings → Gameplay & Display (live, saved). Bank and harbour
-  trades still work; bots stop making and accepting offers and the engine refuses player trades.
+- **Allow Player-to-Player Trading** is a match rule in the New Game dialog (default on; the last choice is
+  remembered). It is stored in the match's `config.allowPlayerTrading`. When it is off, bank 4:1 and harbour trades still
+  work, bots neither offer nor accept trades, the engine refuses player trades, and the Trade window opens on Bank & Ports.
+  *Commercial Harbour* (Keeps & Knights) then swaps with the supply instead of rivals.
+- **Resume:** the match in progress is saved to `localStorage` (`hexhaven.match.v1`) after every action. A page refresh
+  resumes it with its own rules. **New** starts a fresh one.
 - **Corner Café dioramas** (Settings → Appearance → Tabletop): Day, Night and Christmas. The board sits on a café table
   with two empty chairs and a coffee mug, under pendant lamps, beside a big mullioned window onto a living street: two-lane
   traffic, pedestrians, shopfronts, streetlamps and trees. Night adds stars, lit windows, lamp halos and head/tail lights;

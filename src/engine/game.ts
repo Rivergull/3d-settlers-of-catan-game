@@ -411,7 +411,7 @@ export function validate(s: GameState, a: Action): string | null {
       return s.bank[a.get] > 0 ? null : 'Bank is out of that card';
     }
     case 'playerTrade': {
-      if (!playerTradesOn(s)) return 'Trading between players is turned off';
+      if (!playerTradesOn(s)) return 'Player trading is disabled for this match';
       if (ph !== 'main') return 'Not now';
       if (a.partner === p || !s.players[a.partner]) return 'Bad partner';
       if (totalRes(a.give) === 0 || totalRes(a.get) === 0) return 'Trades must exchange cards both ways';

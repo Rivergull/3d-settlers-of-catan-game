@@ -307,6 +307,7 @@ html.hh-cursor-on, html.hh-cursor-on * { cursor: none !important; }
 .rule { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
 .rule.dim { opacity: 0.45; }
 .rule .seg button { flex: 1; font-size: 11.5px; }
+.ng-note { font-size: 11.5px; color: var(--muted); font-style: italic; margin: -2px 0 4px; }
 .nm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .nm-row input { width: 130px; }
 .opts { display: flex; flex-direction: column; gap: 6px; }

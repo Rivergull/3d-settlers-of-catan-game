@@ -14,9 +14,11 @@ function fatal(msg: string) {
 try {
   const scene = new BoardScene(app, popups);
   const controller = new Controller(scene, hud);
-  // A board is visible behind the start screen.
-  controller.newGame(Math.floor(Math.random() * 1e6));
-  controller.showStart();
+  // A saved match in progress resumes with its own rules; otherwise a board is visible behind the start screen.
+  if (!controller.resume()) {
+    controller.newGame(Math.floor(Math.random() * 1e6));
+    controller.showStart();
+  }
   (window as unknown as Record<string, unknown>).__hexhaven = controller.debug();
 } catch (e) {
   console.error(e);

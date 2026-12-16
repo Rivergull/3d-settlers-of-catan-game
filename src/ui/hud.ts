@@ -486,7 +486,7 @@ export class Hud {
     this.modal((m, close) => {
       let tab: 'bank' | 'players' = 'bank';
       const draw = () => {
-        m.innerHTML = `<h2>Trade</h2>${noPlayers ? '<p class="note">Trading between players is off (Settings → Gameplay): bank &amp; harbour trades only.</p>' : bankOnly ? '<p class="note">Paired turn: bank &amp; harbour trades only.</p>' : ''}`;
+        m.innerHTML = `<h2>Trade</h2>${noPlayers ? '<p class="note">Player trading is disabled for this match: bank &amp; harbour trades only.</p>' : bankOnly ? '<p class="note">Paired turn: bank &amp; harbour trades only.</p>' : ''}`;
         m.classList.toggle('wide', cards.length > 5);
         const tabs = h('div', 'tabs');
         for (const [k, l] of (bankOnly ? [['bank', 'Bank & Ports']] : [['bank', 'Bank & Ports'], ['players', 'Offer to Rivals']]) as ['bank' | 'players', string][]) {
@@ -616,6 +616,9 @@ export class Hud {
             <div class="seg big">${[4, 5, 6].map((n) => `<button data-players="${n}" class="${c.players === n ? 'on' : ''}">${n} players</button>`).join('')}</div>
             <div class="rule ${c.players > 4 ? '' : 'dim'}"><span>Grand Table turns</span>
               <div class="seg">${(['paired', 'sbp'] as const).map((r) => `<button data-rule="${r}" class="${cfg.turnRule === r ? 'on' : ''}" ${c.players > 4 ? '' : 'disabled'}>${r === 'paired' ? 'Paired Players' : 'Special Build'}</button>`).join('')}</div></div>
+            <div class="rule"><span title="Bank 4:1 and harbour trades always work">Allow Player-to-Player Trading</span>
+              <div class="seg">${([true, false] as const).map((v) => `<button data-ptrade="${v ? 1 : 0}" class="${(cfg.allowPlayerTrading !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
+            ${cfg.allowPlayerTrading === false ? '<div class="ng-note">No offers to or from rivals this match. Bank &amp; harbour trades still work.</div>' : ''}
             <div class="ng-theme"><span>Board theme</span>${swatches('theme', settings.get().theme, true)}</div>
             <label class="nm-row">Your name <input id="pname" value="${esc(c.name)}" maxlength="14"></label>
             <label class="nm-row">Island seed <input id="pseed" value="${c.seed}"></label>
@@ -647,6 +650,7 @@ export class Hud {
       };
       m.querySelectorAll<HTMLButtonElement>('[data-players]').forEach((b) => (b.onclick = () => { read(); c.players = +b.dataset.players!; draw(); }));
       m.querySelectorAll<HTMLButtonElement>('[data-rule]').forEach((b) => (b.onclick = () => { read(); c.config.turnRule = b.dataset.rule as 'paired' | 'sbp'; draw(); }));
+      m.querySelectorAll<HTMLButtonElement>('[data-ptrade]').forEach((b) => (b.onclick = () => { read(); c.config.allowPlayerTrading = b.dataset.ptrade === '1'; draw(); }));
       m.querySelectorAll<HTMLButtonElement>('[data-scen]').forEach((b) => (b.onclick = () => { read(); c.config.tides = (b.dataset.scen || null) as GameConfig['tides']; draw(); }));
       bindLookButtons(m, () => { read(); draw(); });
       m.querySelector<HTMLButtonElement>('[data-keeps]')!.onclick = () => { read(); c.config.keeps = !c.config.keeps; draw(); };

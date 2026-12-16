@@ -10,7 +10,7 @@ import {
 } from './game';
 import { nextRandom, randInt, shuffle } from './rng';
 import {
-  CARDS, COMMODITIES, RESOURCES, hasRes, isResource, totalRes,
+  CARDS, COMMODITIES, RESOURCES, hasRes, isResource, playerTradesOn, totalRes,
   type Action, type Card, type Commodity, type GameEvent, type GameState, type KeepsState, type Knight,
   type Phase, type ProgressParams, type ProgressType, type Resource, type Track,
 } from './types';
@@ -56,7 +56,7 @@ export const PROGRESS: Record<ProgressType, ProgressInfo> = {
   warlord:          { track: 1, count: 2, name: 'Warlord', text: 'Activate all of your knights for free.' },
   constitution:     { track: 1, count: 1, vp: true, name: 'Constitution', text: '1 victory point, revealed at once.' },
   merchant:         { track: 0, count: 6, name: 'Merchant', text: 'Place the merchant by your town: 2:1 for that resource and 1 VP while you hold it.' },
-  commercialHarbor: { track: 0, count: 2, name: 'Commercial Harbour', text: 'Each rival swaps a commodity for one of your resources.' },
+  commercialHarbor: { track: 0, count: 2, name: 'Commercial Harbour', text: 'Each rival swaps a commodity for one of your resources (with the supply instead, if player trading is disabled).' },
   masterMerchant:   { track: 0, count: 2, name: 'Master Merchant', text: 'Take 2 cards from a rival with more VP.' },
   merchantFleet:    { track: 0, count: 2, name: 'Merchant Fleet', text: 'Trade one card type 2:1 with the bank this turn.' },
   resourceMonopoly: { track: 0, count: 4, name: 'Resource Monopoly', text: 'Each rival gives you up to 2 of a named resource.' },
@@ -748,6 +748,19 @@ function playProgress(s: GameState, p: number, card: ProgressType, x: ProgressPa
       ev.push({ type: 'merchant', player: p, hex: x.hex! });
       break;
     case 'commercialHarbor':
+      if (!playerTradesOn(s)) {
+        // Player trading is disabled for this match: swap with the supply instead of rivals.
+        for (let k = 0; k < rivals.length; k++) {
+          const pool = COMMODITIES.filter((c) => s.bank[c] > 0);
+          if (!pool.length) break;
+          const res = RESOURCES.reduce((a, b) => (pl.resources[b] > pl.resources[a] ? b : a));
+          if (pl.resources[res] <= 0) break;
+          const com = pool[Math.floor(nextRandom(s) * pool.length)];
+          pl.resources[res]--; s.bank[res]++;
+          s.bank[com]--; pl.resources[com]++;
+        }
+        break;
+      }
       for (const o of rivals) {
         const com = randomCard(s, o, (c) => !isResource(c));
         if (!com) continue;

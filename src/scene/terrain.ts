@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../engine';
-import { TILE_R, TILE_TOP, hexNormPointy } from './layout';
+import { HEX_R, TILE_R, TILE_TOP, hexNormPointy } from './layout';
 import { isXmas } from './theme';
 import { Rand, jitter, noise2, paint, place, swayByHeight } from './util';
 
@@ -13,11 +13,6 @@ export interface TileBuild {
 
 type HeightFn = (x: number, z: number) => number;
 type ColorFn = (x: number, y: number, z: number, h: number) => THREE.ColorRepresentation;
-
-const SOIL: Record<Terrain, string> = {
-  wood: '#4a3a26', brick: '#7a3d22', sheep: '#5b4a2c', wheat: '#7a5a2c', ore: '#4d4b4f', desert: '#b08d5a',
-  gold: '#6e5428', sea: '#0b3550',
-};
 
 /** Falloff keeping tile borders at height 0 and the token plaza flat. */
 function shape(x: number, z: number): number {
@@ -66,10 +61,24 @@ function surface(h: HeightFn, color: ColorFn, rand: Rand, n = 8): THREE.BufferGe
   return paint(g, '#fff', rand, 0.05, (cx, cy, cz) => color(cx, cy, cz, cy - TILE_TOP));
 }
 
-function slab(t: Terrain, rand: Rand): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(TILE_R, TILE_R + 0.03, 0.2, 6, 1, true);
-  place(g, 0, TILE_TOP - 0.1, 0);
-  return paint(g, SOIL[t], rand, 0.08);
+/** Warm sand plinth colours (top chamfer → lower skirt), matching the island beach. */
+const SAND = { bevel: '#ead6a4', skirt: '#e2c890' };
+const SNOW_PLINTH = { bevel: '#f6faff', skirt: '#e6eef8' };
+
+/**
+ * The tile's plinth: a 45° sand chamfer from the tile's top edge out to the full hex outline
+ * (so neighbouring tiles meet in a shallow, lit sand groove instead of a dark trench), then a
+ * sand skirt dropping below the beach so coast tiles blend straight into the island.
+ */
+function slab(rand: Rand, xmas: boolean): THREE.BufferGeometry[] {
+  const c = xmas ? SNOW_PLINTH : SAND;
+  const bevelH = 0.03, bottom = -0.08;
+  const bevel = new THREE.CylinderGeometry(TILE_R, HEX_R, bevelH, 6, 1, true);
+  place(bevel, 0, TILE_TOP - bevelH / 2, 0);
+  const skirtTop = TILE_TOP - bevelH;
+  const skirt = new THREE.CylinderGeometry(HEX_R, HEX_R + 0.02, skirtTop - bottom, 6, 1, true);
+  place(skirt, 0, (skirtTop + bottom) / 2, 0);
+  return [paint(bevel, c.bevel, rand, 0.03), paint(skirt, c.skirt, rand, 0.04)];
 }
 
 /** Rejection-sample decoration spots inside the hex, away from the token plaza. */
@@ -392,10 +401,6 @@ const SNOW = ['#f4f8ff', '#e9f0fb', '#dde8f7'];
 const snowGround = (seed: number, tint: string) => (x: number, _y: number, z: number, hh: number) =>
   noise2(x * 4, z * 4, seed + 11) > -0.15 ? tint : hh > 0.03 ? SNOW[0] : noise2(x * 9, z * 9, seed) > 0 ? SNOW[1] : SNOW[2];
 
-const XSOIL: Partial<Record<Terrain, string>> = {
-  wood: '#c9d6e6', ore: '#9fb2cc', brick: '#9a5a30', wheat: '#d9d2bf', sheep: '#cfdccc', desert: '#e7eef8', gold: '#c9b47a',
-};
-
 function snowPine(rand: Rand, s: number): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   out.push(paint(place(new THREE.CylinderGeometry(0.018 * s, 0.026 * s, 0.09 * s, 5), 0, 0.045 * s, 0), '#6b4a2b', rand));
@@ -630,9 +635,7 @@ export function buildTile(t: Terrain, seed: number): TileBuild {
   const rand = new Rand(seed);
   const xmas = isXmas();
   const b = (xmas ? XMAS_BUILDERS : BUILDERS)[t](rand, seed);
-  const sl = slab(t, rand);
-  if (xmas && XSOIL[t]) paint(sl, XSOIL[t]!, rand, 0.06, (_x, y) => (y > TILE_TOP - 0.03 ? '#f6faff' : null));
-  b.geoms.push(sl);
+  b.geoms.push(...slab(rand, xmas));
   return b;
 }
 
