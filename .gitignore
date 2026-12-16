@@ -1,6 +1,5 @@
 node_modules
 dist
-hexhaven-3d.html
 .env
 .env.*
 *.log
