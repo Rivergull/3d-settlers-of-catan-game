@@ -6,7 +6,7 @@ import { MUSIC } from './scene/theme';
 import { chooseMusic } from './appearance';
 import {
   CARDS, DEFAULT_CONFIG, actingPlayer, applyAction, canPlaceRoad, canPlaceShip, createGame, emptyRes, hasRes, isBuildPhase,
-  legalCities, legalRobberHexes, legalRoads, legalSettlements, legalShipMoves, legalShips, movableShips, pairedPartner, totalRes,
+  legalCities, legalRobberHexes, legalRoads, legalSettlements, legalShipMoves, legalShips, movableShips, pairedPartner, playerTradesOn, totalRes,
   validate, type Action, type DevCardType, type GameConfig, type GameEvent, type GameState, type ResCounts, type Resource,
 } from './engine';
 import { BoardScene, type PickMode } from './scene/BoardScene';
@@ -95,6 +95,8 @@ export class Controller {
       this.scene.panSensitivity = st.panSensitivity;
       this.scene.applyQuality(st.quality);
       this.cursor.setEnabled(st.customCursor);
+      // House rule applies live to the game in progress as well as to new games.
+      if (this.s) this.s.config.playerTrades = st.playerTrades;
       if (this.s) this.refresh();
     });
     this.scene.input = this.input;
@@ -178,6 +180,7 @@ export class Controller {
   }
 
   newGame(seed: number, name = 'Wanderer', config: Partial<GameConfig> = {}, players = 4) {
+    config = { ...config, playerTrades: config.playerTrades ?? settings.get().playerTrades };
     this.generation++;
     document.querySelectorAll('.backdrop').forEach((b) => b.remove()); // stale game-over / choice modals
     this.seed = seed;
@@ -323,6 +326,8 @@ export class Controller {
       accepted = evaluateTrade(s, d.partner, this.persOf(d.partner), p, d.get, d.give).accept;
       this.hud.toast(`${name} offers ${s.players[d.partner].name} ${resList(d.give, 18)} for ${resList(d.get, 18)} — ${accepted ? 'accepted' : 'declined'}`, PLAYER_COLORS[p]);
     }
+    // The house rule may have been switched off while the offer was on screen.
+    if (accepted && !playerTradesOn(this.s)) { this.hud.toast('Trading between players is off: offer withdrawn.', PLAYER_COLORS[p]); accepted = false; }
     if (accepted) await this.perform({ type: 'playerTrade', partner: d.partner, give: d.give, get: d.get });
     else this.lastAction[p] = `Trade offer to ${s.players[d.partner].name} declined.`;
   }

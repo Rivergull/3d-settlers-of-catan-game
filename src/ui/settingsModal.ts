@@ -111,7 +111,8 @@ export function openSettings(input: Input, startTutorial: (id: string) => void, 
         slider('panSensitivity', 'Camera pan sensitivity', 0.25, 2.5, 0.05, (v) => `${v.toFixed(2)}×`) +
         toggle('showFps', 'Show FPS / performance stats') +
         seg('quality', 'Graphics quality', [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']]) +
-        seg('fiveSixRule', '5–6 player turn rule', [['paired', 'Paired Players'], ['sbp', 'Special Build Phase']]);
+        seg('fiveSixRule', '5–6 player turn rule', [['paired', 'Paired Players'], ['sbp', 'Special Build Phase']]) +
+        toggle('playerTrades', 'Trading between players', 'Off = no offers to or from rivals; bank & harbour trades still work. Applies immediately');
     } else {
       const seen = s.seenTutorials;
       body = '<p class="set-note">Interactive guided tours with highlighted board pieces and HUD panels.</p><div class="tut-grid">' +

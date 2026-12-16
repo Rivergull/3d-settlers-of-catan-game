@@ -40,6 +40,8 @@ export interface Settings {
   master: number; sfx: number; ui: number; ambient: number; muted: boolean;
   speed: 0 | 1 | 2; follow: boolean; customCursor: boolean; panSensitivity: number; showFps: boolean; quality: Quality;
   fiveSixRule: 'paired' | 'sbp';
+  /** Allow card trades between players (bank/harbour trades always allowed). */
+  playerTrades: boolean;
   bindings: Bindings;
   seenTutorials: Record<string, boolean>;
   /** Appearance */
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   master: 0.8, sfx: 0.8, ui: 0.6, ambient: 0.35, muted: false,
   speed: 1, follow: true, customCursor: true, panSensitivity: 1, showFps: false, quality: 'high',
   fiveSixRule: 'paired',
+  playerTrades: true,
   bindings: structuredClone(DEFAULT_BINDINGS),
   seenTutorials: {},
   tabletop: 'oak', border: 'walnut', theme: 'classic', snow: true, themePresets: true, prevLook: null,

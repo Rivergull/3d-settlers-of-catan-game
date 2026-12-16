@@ -1,6 +1,6 @@
 import {
   CARDS, COSTS, RESOURCES, canAfford, discardAmount, emptyRes, hasRes, isBuildPhase, isFullPhase, legalCities, legalRoads,
-  legalSettlements, legalShips, movableShips, pairedPartner, playableDev, totalRes, tradeRatio, victoryPoints,
+  legalSettlements, legalShips, movableShips, pairedPartner, playableDev, playerTradesOn, totalRes, tradeRatio, victoryPoints,
   type Card, type DevCardType, type EventFace, type GameConfig, type GameState, type ResCounts, type Resource,
 } from '../engine';
 import type { Personality } from '../ai/bot';
@@ -481,11 +481,12 @@ export class Hud {
     onDeal: (partner: number, give: ResCounts, get: ResCounts) => void,
   ) {
     const cards = cardsOf(s);
-    const bankOnly = s.phase !== 'main';
+    const noPlayers = !playerTradesOn(s);
+    const bankOnly = s.phase !== 'main' || noPlayers;
     this.modal((m, close) => {
       let tab: 'bank' | 'players' = 'bank';
       const draw = () => {
-        m.innerHTML = `<h2>Trade</h2>${bankOnly ? '<p class="note">Paired turn: bank &amp; harbour trades only.</p>' : ''}`;
+        m.innerHTML = `<h2>Trade</h2>${noPlayers ? '<p class="note">Trading between players is off (Settings → Gameplay): bank &amp; harbour trades only.</p>' : bankOnly ? '<p class="note">Paired turn: bank &amp; harbour trades only.</p>' : ''}`;
         m.classList.toggle('wide', cards.length > 5);
         const tabs = h('div', 'tabs');
         for (const [k, l] of (bankOnly ? [['bank', 'Bank & Ports']] : [['bank', 'Bank & Ports'], ['players', 'Offer to Rivals']]) as ['bank' | 'players', string][]) {

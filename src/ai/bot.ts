@@ -1,7 +1,7 @@
 import {
   CARDS, COMMODITIES, COSTS, RESOURCES, discardAmount, emptyRes, graphOf, hasRes, isFullPhase, isLandHex, isLandVertex,
   legalCities, legalRoads, legalRobberHexes, legalSettlements, legalShipMoves, legalShips, movableShips, otherEnd, pips,
-  playableDev, resOf, roadEdge, shipEdge, stealCandidatesFor, totalRes, tradeRatio, vertexIsland, victoryPoints,
+  playableDev, playerTradesOn, resOf, roadEdge, shipEdge, stealCandidatesFor, totalRes, tradeRatio, vertexIsland, victoryPoints,
   type Action, type Card, type GameState, type ResCounts, type Resource,
 } from '../engine';
 import * as BK from './botKeeps';
@@ -410,6 +410,7 @@ function planBankTrade(s: GameState, p: number, goal: Goal): Action | null {
 }
 
 function planProposal(s: GameState, p: number, goal: Goal): BotDecision | null {
+  if (!playerTradesOn(s)) return null;
   const have = s.players[p].resources;
   const cost = goal.cost;
   const miss = missing(have, cost);

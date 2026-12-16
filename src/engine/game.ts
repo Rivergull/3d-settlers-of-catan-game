@@ -5,7 +5,7 @@ import { generateMap } from './maps';
 import './tides';
 import { nextRandom, randInt, shuffle } from './rng';
 import {
-  CARDS, COSTS, DEFAULT_CONFIG, RESOURCES, emptyRes, hasRes, isResource, resOf, totalRes,
+  CARDS, COSTS, DEFAULT_CONFIG, RESOURCES, playerTradesOn, emptyRes, hasRes, isResource, resOf, totalRes,
   type Action, type Card, type DevCardType, type GameConfig, type GameEvent, type GameState, type Phase,
   type Player, type ResCounts, type Resource,
 } from './types';
@@ -411,6 +411,7 @@ export function validate(s: GameState, a: Action): string | null {
       return s.bank[a.get] > 0 ? null : 'Bank is out of that card';
     }
     case 'playerTrade': {
+      if (!playerTradesOn(s)) return 'Trading between players is turned off';
       if (ph !== 'main') return 'Not now';
       if (a.partner === p || !s.players[a.partner]) return 'Bad partner';
       if (totalRes(a.give) === 0 || totalRes(a.get) === 0) return 'Trades must exchange cards both ways';

@@ -214,6 +214,10 @@ export interface GameConfig {
   tides: TidesScenario | null;
   /** Keeps & Knights expansion. */
   keeps: boolean;
+  /** House rule: allow card trades between players (bank and harbour trades are always allowed). */
+  playerTrades: boolean;
 }
-export const DEFAULT_CONFIG: GameConfig = { players: 4, grand: false, turnRule: 'paired', tides: null, keeps: false };
+export const DEFAULT_CONFIG: GameConfig = { players: 4, grand: false, turnRule: 'paired', tides: null, keeps: false, playerTrades: true };
+/** Player-to-player trading allowed? (Missing flag = allowed, for games created before the option existed.) */
+export const playerTradesOn = (s: { config: Partial<GameConfig> }) => s.config.playerTrades !== false;
 export function pips(n: number | null): number { return n == null ? 0 : 6 - Math.abs(7 - n); }
