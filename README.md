@@ -37,6 +37,11 @@ out), **Q/E** rotate, **Home/V** reset view. **R/Space** roll or end turn · **T
 **3** city · **4** dev card · **5** ship · **6** knight · **7** wall · **F** bot speed · **Esc** cancel / settings. All keys are
 rebindable in Settings.
 
+## Play online
+Every push to `main` runs `.github/workflows/pages.yml`, which tests and builds the game and publishes the
+self-contained build as the site's `index.html` on GitHub Pages:
+<https://rivergull.github.io/3d-settlers-of-catan-game/>. You can also download `hexhaven-3d.html` and open it offline.
+
 ## Develop
 ```bash
 npm install
