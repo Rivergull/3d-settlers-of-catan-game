@@ -50,6 +50,8 @@ export interface Settings {
   prevLook: { tabletop: TabletopId; border: BorderId } | null;
   /** Background music */
   music: MusicId; musicVol: number; musicTouched: boolean; prevMusic: MusicId | null;
+  /** Custom music source (YouTube / direct URL) and whether it loops. */
+  customUrl: string; customLoop: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   seenTutorials: {},
   tabletop: 'oak', border: 'walnut', theme: 'classic', snow: true, themePresets: true, prevLook: null,
   music: 'cafe', musicVol: 0.55, musicTouched: false, prevMusic: null,
+  customUrl: '', customLoop: true,
 };
 
 const KEY = 'hexhaven.settings.v1';

@@ -8,6 +8,7 @@ import { makePorts, makeTokens, tokenMesh, type PortVisual } from './dressing';
 import { SUN_DIR, makeEnvironment, makeIsland, makeRenderer, makeSeaBed } from './environment';
 import { disposeTree, makeBorderFrame } from './frames';
 import { lightingFor, makeTabletop } from './tabletops';
+import { isCafe, makeCafe } from './cafe';
 import { makeSnow } from './snow';
 import { setThemeFlag, type BorderId, type TabletopId, type ThemeId } from './theme';
 import { TABLE_Y, TILE_TOP, WATER_Y, dims, edgeInfo, hexCenter, setLayout, vertexPos } from './layout';
@@ -16,6 +17,9 @@ import { makeIceFloes, makeOcean } from './ocean';
 import { PLAYER_COLORS, cityGeometry, knightGeometry, makePiece, pirateGeometry, robberGeometry, roadGeometry, settlementGeometry, shipGeometry, wallGeometry } from './pieces';
 import { buildTile } from './terrain';
 import { Rand, easeInOut, easeOutBack, easeOutBounce, merge, paint, place, tween, updateTweens } from './util';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const NO_AXIS = { x: 0, z: 0, rot: 0, zoom: 0 };
 
 export type GhostKind = 'settlement' | 'city' | 'road' | 'robber' | 'ship' | 'pirate' | 'knight' | 'wall';
 export interface PickMode {
@@ -78,12 +82,14 @@ export class BoardScene {
   onMissClick?: () => void;
   onDragChange?: (dragging: boolean) => void;
   /** Keyboard pan source (camera-relative); set by the controller. */
-  input?: { axis(): { x: number; z: number; rot: number } };
+  input?: { axis(): { x: number; z: number; rot: number; zoom: number } };
   panSensitivity = 1;
   /** Max distance of the orbit target from the board centre. */
   boundsR = 7;
   private panVel = new THREE.Vector3();
   private rotVel = 0;
+  private zoomVel = 0;
+  private readonly kc = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), next: new THREE.Vector3(), off: new THREE.Vector3() };
   private lastFrame = performance.now();
   private dragging = false;
   private ocean!: THREE.Mesh;
@@ -97,6 +103,10 @@ export class BoardScene {
   private frameGroup = new THREE.Group();
   private frameKey = '';
   private tableKey = '';
+  private quality: 'high' | 'medium' | 'low' = 'high';
+  /** Per-frame animation hook of the current tabletop (café traffic), if any. */
+  private tableUpdate: ((time: number) => void) | null = null;
+  private tableScale: ((px: number) => void) | null = null;
   private floes: THREE.Group | null = null;
   private snow: THREE.Points | null = null;
   /** Current look: tabletop, border, theme and falling snow. */
@@ -158,11 +168,12 @@ export class BoardScene {
     this.controls.target.set(1.4 * k, 0, 0.9 * k);
     this.panVel.set(0, 0, 0);
     this.rotVel = 0;
+    this.zoomVel = 0;
     this.controls.update();
   }
 
   /** True while keyboard panning/rotation is moving the camera. */
-  get keyPanning() { return this.panVel.lengthSq() > 0.01 || Math.abs(this.rotVel) > 0.05; }
+  get keyPanning() { return this.panVel.lengthSq() > 0.01 || Math.abs(this.rotVel) > 0.05 || Math.abs(this.zoomVel) > 0.05; }
 
   /** Graphics preset: shadow resolution, pixel-ratio cap, ocean mesh detail. */
   applyQuality(q: 'high' | 'medium' | 'low') {
@@ -177,21 +188,24 @@ export class BoardScene {
       this.oceanDetail = cfg.ocean;
       this.rebuildOcean();
     }
+    this.quality = q;
+    this.rebuildTable();
+    this.updateSnowScale();
 
   }
 
   /** Frame-rate independent, camera-relative keyboard panning with eased velocity. */
   private updateKeyboardCamera(dt: number) {
-    const ax = this.input?.axis() ?? { x: 0, z: 0, rot: 0 };
-    const fwd = new THREE.Vector3();
+    const ax = this.input?.axis() ?? NO_AXIS;
+    const fwd = this.kc.fwd, right = this.kc.right, t = this.controls.target, pos = this.camera.position;
     this.camera.getWorldDirection(fwd);
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
     fwd.normalize();
-    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
-    const dist = this.camera.position.distanceTo(this.controls.target);
+    right.crossVectors(fwd, UP).normalize();
+    const dist = pos.distanceTo(t);
     const speed = 6.5 * this.panSensitivity * THREE.MathUtils.clamp(dist / 14, 0.35, 2.2);
-    const want = fwd.multiplyScalar(ax.z).add(right.multiplyScalar(ax.x));
+    const want = fwd.multiplyScalar(ax.z).addScaledVector(right, ax.x);
     if (want.lengthSq() > 1) want.normalize();
     want.multiplyScalar(speed);
     const pressing = ax.x !== 0 || ax.z !== 0;
@@ -200,19 +214,28 @@ export class BoardScene {
     const wantRot = ax.rot * 1.6;
     this.rotVel += (wantRot - this.rotVel) * (1 - Math.exp(-dt * 8));
     if (Math.abs(this.rotVel) < 1e-3 && !ax.rot) this.rotVel = 0;
-    if (this.panVel.lengthSq() === 0 && this.rotVel === 0) return;
-    const t = this.controls.target;
-    const delta = this.panVel.clone().multiplyScalar(dt);
-    const next = t.clone().add(delta);
-    const r = Math.hypot(next.x, next.z);
-    if (r > this.boundsR) { next.x *= this.boundsR / r; next.z *= this.boundsR / r; }
-    const applied = next.sub(t);
-    t.add(applied);
-    this.camera.position.add(applied);
-    if (this.rotVel) {
-      const off = this.camera.position.clone().sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotVel * dt);
-      this.camera.position.copy(t).add(off);
+    // Zoom velocity is in log-distance units/sec, so speed scales with distance and is frame-rate independent.
+    const wantZoom = ax.zoom * 1.35 * Math.sqrt(this.panSensitivity);
+    this.zoomVel += (wantZoom - this.zoomVel) * (1 - Math.exp(-dt * (ax.zoom ? 10 : 7)));
+    if (Math.abs(this.zoomVel) < 1e-3 && !ax.zoom) this.zoomVel = 0;
+    if (this.panVel.lengthSq() === 0 && this.rotVel === 0 && this.zoomVel === 0) return;
+    if (this.panVel.lengthSq() > 0) {
+      const next = this.kc.next.copy(t).addScaledVector(this.panVel, dt);
+      const r = Math.hypot(next.x, next.z);
+      if (r > this.boundsR) { next.x *= this.boundsR / r; next.z *= this.boundsR / r; }
+      const applied = next.sub(t);
+      t.add(applied);
+      pos.add(applied);
     }
+    const off = this.kc.off.subVectors(pos, t);
+    if (this.rotVel) off.applyAxisAngle(UP, this.rotVel * dt);
+    if (this.zoomVel) {
+      const d = off.length();
+      const nd = THREE.MathUtils.clamp(d * Math.exp(-this.zoomVel * dt), this.controls.minDistance, this.controls.maxDistance);
+      if (d > 1e-6) off.multiplyScalar(nd / d);
+      if (nd === this.controls.minDistance || nd === this.controls.maxDistance) this.zoomVel *= 0.5;
+    }
+    pos.copy(t).add(off);
   }
 
   private resize() {
@@ -223,9 +246,10 @@ export class BoardScene {
   }
 
   private updateSnowScale() {
-    if (!this.snow) return;
     const h = window.innerHeight * this.renderer.getPixelRatio();
-    (this.snow.material as THREE.ShaderMaterial).uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    const px = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    this.tableScale?.(px);
+    if (this.snow) (this.snow.material as THREE.ShaderMaterial).uniforms.uScale.value = px;
   }
 
   // ───────────────────────── appearance ─────────────────────────
@@ -263,7 +287,14 @@ export class BoardScene {
     const l = lightingFor(this.look.tabletop, this.look.theme);
     const bg = this.scene.background as THREE.Color;
     bg.set(l.bg);
-    (this.scene.fog as THREE.Fog).color.set(l.bg);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(l.bg);
+    fog.near = l.fogNear;
+    fog.far = l.fogFar;
+    // The café street needs a deep frustum; the plain tabletops keep a tight one for depth precision.
+    const cafe = isCafe(this.look.tabletop);
+    const near = cafe ? 0.25 : 0.1, far = cafe ? 4200 : 200;
+    if (this.camera.near !== near || this.camera.far !== far) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); }
     this.sun.color.set(l.sun); this.sun.intensity = l.sunI;
     this.lights.hemi.color.set(l.hemiSky); this.lights.hemi.groundColor.set(l.hemiGround); this.lights.hemi.intensity = l.hemiI;
     this.lights.rim.color.set(l.rim); this.lights.rim.intensity = l.rimI;
@@ -286,11 +317,16 @@ export class BoardScene {
   }
 
   private rebuildTable() {
-    const key = `${this.look.tabletop}:${dims.seaR.toFixed(2)}`;
+    const cafe = isCafe(this.look.tabletop);
+    const key = `${this.look.tabletop}:${dims.seaR.toFixed(2)}${cafe ? ':' + this.quality : ''}`;
     if (key === this.tableKey) return;
     this.tableKey = key;
     for (const c of [...this.tableGroup.children]) { this.tableGroup.remove(c); disposeTree(c); }
-    this.tableGroup.add(makeTabletop(this.look.tabletop, dims.seaR));
+    const t = cafe ? makeCafe(this.look.tabletop, dims.seaR, this.quality) : makeTabletop(this.look.tabletop, dims.seaR);
+    this.tableUpdate = (t.userData.update as ((time: number) => void) | undefined) ?? null;
+    this.tableScale = (t.userData.setScale as ((px: number) => void) | undefined) ?? null;
+    this.tableGroup.add(t);
+    this.updateSnowScale();
   }
 
   private rebuildFrame() {
@@ -837,6 +873,7 @@ export class BoardScene {
     this.lastFrame = now;
     this.updateKeyboardCamera(dt);
     sharedUniforms.uTime.value = time;
+    this.tableUpdate?.(time);
     updateTweens(now);
     // ghost bobbing
     for (const g of this.ghosts) g.root.position.y = g.baseY + 0.05 + Math.sin(time * 2.4 + g.phase) * 0.035;

@@ -427,6 +427,7 @@ export function disposeTree(o: THREE.Object3D) {
     const m = c as THREE.Mesh;
     if (!m.isMesh && !(c as THREE.Points).isPoints) return;
     if (!seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose(); }
+    if ((c as THREE.InstancedMesh).isInstancedMesh) (c as THREE.InstancedMesh).dispose();
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
       if (seen.has(mat)) continue;
       seen.add(mat);

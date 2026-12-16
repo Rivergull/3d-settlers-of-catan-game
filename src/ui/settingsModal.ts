@@ -1,4 +1,5 @@
 import type { Input } from '../input';
+import type { CustomMusic, CustomState } from '../audio/customMusic';
 import { bindLookButtons, musicPicker, swatches } from '../appearance';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, rebind, settings, type ActionId, type Settings } from '../settings';
 
@@ -16,7 +17,15 @@ export const ICON_SPEAKER = (muted: boolean) => `<svg width="15" height="15" vie
   : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none"/>'}</svg>`;
 
 /** Translucent tabletop settings modal; every control applies live and persists. */
-export function openSettings(input: Input, startTutorial: (id: string) => void, initialTab = 'audio') {
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+/** Refresh every custom-music status readout and Play/Pause label on screen. */
+export function renderCustomStatus(state: CustomState, msg: string) {
+  document.querySelectorAll<HTMLElement>('.cm-status').forEach((el) => { el.textContent = msg; el.dataset.state = state; });
+  document.querySelectorAll<HTMLElement>('[data-cm="toggle"]').forEach((b) => { b.textContent = state === 'playing' || state === 'loading' ? '❚❚ Pause' : '▶ Play'; });
+}
+
+export function openSettings(input: Input, startTutorial: (id: string) => void, initialTab = 'audio', custom?: CustomMusic) {
   if (document.querySelector('.settings-modal')) return;
   const back = document.createElement('div');
   back.className = 'backdrop';
@@ -28,6 +37,7 @@ export function openSettings(input: Input, startTutorial: (id: string) => void, 
   let tab = initialTab;
   let listening: { id: ActionId; slot: 0 | 1 } | null = null;
   let warn = '';
+  let cmDraft = settings.get().customUrl;
 
   const capture = (e: KeyboardEvent) => {
     if (!listening) return;
@@ -60,7 +70,15 @@ export function openSettings(input: Input, startTutorial: (id: string) => void, 
       body = slider('master', 'Master volume') + slider('sfx', 'Sound effects') + slider('ui', 'UI clicks & feedback') +
         slider('ambient', 'Ambient ocean & tabletop') + slider('musicVol', 'Music volume') + toggle('muted', 'Mute all sound') +
         `<h4 class="set-sub">Background music</h4>` + musicPicker(s.music) +
-        '<p class="set-note">Generated live in your browser: no audio files. Tracks crossfade when switched.</p>';
+        (s.music === 'custom' && custom ? `<div class="custom-music">
+          <div class="cm-row"><input type="text" class="cm-url" spellcheck="false" autocomplete="off" placeholder="YouTube link (watch, youtu.be, shorts, playlist) or direct .mp3 / .ogg / .wav / .m4a / radio stream URL" value="${esc(cmDraft)}">
+          <button class="btn gold" data-cm="load">Load &amp; Play</button></div>
+          <div class="cm-row"><button class="btn" data-cm="toggle">${custom.playing ? '❚❚ Pause' : '▶ Play'}</button>
+          <button class="btn" data-cm="file">Load Local Audio File…</button><input type="file" accept="audio/*" data-cm-file hidden>
+          <label class="cm-loop"><button class="switch ${s.customLoop ? 'on' : ''}" data-toggle="customLoop"><i></i></button><span>Loop</span></label></div>
+          <div class="cm-status" data-state="${custom.state}">${esc(custom.status)}</div>
+        </div>` : '') +
+        `<p class="set-note">${s.music === 'custom' ? 'YouTube plays through a hidden embedded player. Volume follows Master × Music. Local files stay on your device.' : 'Generated live in your browser: no audio files. Tracks crossfade when switched.'}</p>`;
     } else if (tab === 'appearance') {
       body = `<h4 class="set-sub">Board theme</h4>${swatches('theme', s.theme)}` +
         toggle('themePresets', 'Matching Wonderland presets', 'Theme also switches the tabletop, border and music (unless you picked music)') +
@@ -79,6 +97,11 @@ export function openSettings(input: Input, startTutorial: (id: string) => void, 
           return `<button class="keycap ${on ? 'listening' : ''}" data-bind="${a.id}" data-slot="${slot}">${on ? 'Press a key…' : keyLabel(code)}</button>`;
         };
         body += `<div class="bind-row"><span>${a.label}</span>${cell(0, p)}${cell(1, q)}</div>`;
+        if (a.id === 'panDown') {
+          const combo = (id: ActionId, slot: 0 | 1) => { const c = s.bindings[id][slot]; return c ? `<kbd class="keycap fixed">Shift + ${keyLabel(c)}</kbd>` : '<kbd class="keycap fixed">—</kbd>'; };
+          body += `<div class="bind-row zoom-row"><span>Zoom in <small>Shift + Pan forward</small></span>${combo('panUp', 0)}${combo('panUp', 1)}</div>`;
+          body += `<div class="bind-row zoom-row"><span>Zoom out <small>Shift + Pan back</small></span>${combo('panDown', 0)}${combo('panDown', 1)}</div>`;
+        }
       }
       body += '</div><div class="btns" style="justify-content:flex-start"><button class="btn" data-reset>Reset to defaults</button></div>';
     } else if (tab === 'gameplay') {
@@ -127,6 +150,29 @@ export function openSettings(input: Input, startTutorial: (id: string) => void, 
     }));
     m.querySelector('[data-reset]')?.addEventListener('click', () => { settings.set({ bindings: structuredClone(DEFAULT_BINDINGS) }); warn = 'All hotkeys restored to defaults.'; draw(); });
     m.querySelectorAll<HTMLButtonElement>('[data-tut]').forEach((b) => (b.onclick = () => { close(); startTutorial(b.dataset.tut!); }));
+    const url = m.querySelector<HTMLInputElement>('.cm-url');
+    if (url && custom) {
+      const loadNow = () => {
+        cmDraft = url.value.trim();
+        custom.load(cmDraft);
+        settings.set({ customUrl: cmDraft, music: 'custom', musicTouched: true });
+      };
+      url.oninput = () => { cmDraft = url.value; };
+      url.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); loadNow(); } };
+      m.querySelector<HTMLButtonElement>('[data-cm="load"]')!.onclick = loadNow;
+      m.querySelector<HTMLButtonElement>('[data-cm="toggle"]')!.onclick = () => {
+        if (!custom.hasSource && cmDraft.trim()) loadNow(); else custom.toggle();
+      };
+      const file = m.querySelector<HTMLInputElement>('[data-cm-file]')!;
+      m.querySelector<HTMLButtonElement>('[data-cm="file"]')!.onclick = () => file.click();
+      file.onchange = () => {
+        const f = file.files?.[0];
+        if (!f) return;
+        custom.loadFile(f);
+        settings.set({ music: 'custom', musicTouched: true });
+        file.value = '';
+      };
+    }
     const bodyEl = m.querySelector<HTMLElement>('.set-body')!;
     bindLookButtons(m, () => { const y = bodyEl.scrollTop; draw(); m.querySelector<HTMLElement>('.set-body')!.scrollTop = y; });
   }

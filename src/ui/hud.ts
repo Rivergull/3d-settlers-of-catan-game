@@ -574,7 +574,13 @@ export class Hud {
     const r = btn.getBoundingClientRect();
     pop.style.top = `${r.bottom + 6}px`;
     pop.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
-    const draw = () => { pop.innerHTML = '<div class="mp-h">Music</div>' + musicPicker(settings.get().music); bindLookButtons(pop, () => { draw(); this.hd.uiClick?.(); }); };
+    const draw = () => {
+      const custom = settings.get().music === 'custom';
+      pop.innerHTML = '<div class="mp-h">Music</div>' + musicPicker(settings.get().music) +
+        (custom ? '<button class="btn mp-custom">Custom source settings…</button>' : '');
+      bindLookButtons(pop, () => { draw(); this.hd.uiClick?.(); });
+      pop.querySelector<HTMLButtonElement>('.mp-custom')?.addEventListener('click', () => { pop.remove(); this.hd.openSettings(); });
+    };
     draw();
     document.body.appendChild(pop);
     const away = (e: PointerEvent) => { if (!pop.contains(e.target as Node) && e.target !== btn) { pop.remove(); window.removeEventListener('pointerdown', away, true); } };

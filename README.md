@@ -30,10 +30,20 @@
 - **Procedural music** (Settings → Audio or the ♪ button): Holiday Theme, Chill Lo-Fi and Chill Café Shop, or Off. All
   synthesised live with a lookahead scheduler, warm filtering, delay/reverb, swing and humanisation, with 0.8 s crossfades
   and no audio files.
+- **Corner Café dioramas** (Settings → Appearance → Tabletop): Day, Night and Christmas. The board sits on a café table
+  with two empty chairs and a coffee mug, under pendant lamps, beside a big mullioned window onto a living street: two-lane
+  traffic, pedestrians, shopfronts, streetlamps and trees. Night adds stars, lit windows, lamp halos and head/tail lights;
+  Christmas adds a garland, twinkling fairy lights, a tree, a wreath, a striped mug, snowy street and gentle snowfall.
+  Statics are merged per material, traffic and lights are instanced, snow is one point cloud; Graphics quality scales the
+  traffic and snow, and every swap disposes its GPU resources.
+- **Custom music** (Settings → Audio → Custom Link / YouTube): paste a YouTube video, short or playlist link, or a direct
+  .mp3/.ogg/.wav/.m4a or radio stream URL, or load a local audio file. Loop (on by default), play/pause and a status
+  readout; volume follows Master × Music × Mute. YouTube often refuses embeds on pages opened from `file://`: serve the
+  folder (`npx serve .` or `python -m http.server`) or use the GitHub Pages site.
 
 ## Controls
 Drag to orbit, right-drag to pan, scroll to zoom. **WASD / arrows** pan (camera-relative, eased, faster when zoomed
-out), **Q/E** rotate, **Home/V** reset view. **R/Space** roll or end turn · **T** trade · **1** road · **2** settlement ·
+out), **Q/E** rotate, **Shift + W/S** or **Shift + ↑/↓** zoom in/out, **Home/V** reset view. **R/Space** roll or end turn · **T** trade · **1** road · **2** settlement ·
 **3** city · **4** dev card · **5** ship · **6** knight · **7** wall · **F** bot speed · **Esc** cancel / settings. All keys are
 rebindable in Settings.
 

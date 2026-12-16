@@ -11,11 +11,13 @@ export interface Lighting {
   rim: string; rimI: number;
   fill: string; fillI: number;
   env: number; exposure: number;
+  /** Fog distances (board units). */
+  fogNear: number; fogFar: number;
 }
 
 export const BASE_LIGHTING: Lighting = {
   bg: '#2a1d14', sun: '#ffd49a', sunI: 3.1, hemiSky: '#bcd8ff', hemiGround: '#6b5236', hemiI: 0.75,
-  rim: '#ffb27a', rimI: 0.9, fill: '#9fc2ff', fillI: 0.35, env: 0.55, exposure: 1.05,
+  rim: '#ffb27a', rimI: 0.9, fill: '#9fc2ff', fillI: 0.35, env: 0.55, exposure: 1.05, fogNear: 32, fogFar: 70,
 };
 
 const TABLE_LIGHT: Record<TabletopId, Partial<Lighting>> = {
@@ -25,6 +27,10 @@ const TABLE_LIGHT: Record<TabletopId, Partial<Lighting>> = {
   chart: { bg: '#2c2116', hemiGround: '#8a7048', rim: '#ffc890', rimI: 0.8 },
   hearth: { bg: '#24150d', hemiGround: '#a2542a', hemiI: 0.85, rim: '#ff9440', rimI: 1.45, fill: '#ffb070', fillI: 0.3 },
   snow: { bg: '#18202e', hemiGround: '#c9d8ee', hemiI: 0.9, fill: '#b8d4ff', fillI: 0.55 },
+  // Café dioramas: the room is tens of units across and the street hundreds, so fog only hazes the far city.
+  cafeDay: { bg: '#d6e8f2', sun: '#ffe6bf', sunI: 2.9, hemiSky: '#e8f2ff', hemiGround: '#8a6040', hemiI: 0.95, rim: '#ffd9a8', rimI: 0.8, fill: '#cfe3ff', fillI: 0.6, env: 0.55, exposure: 1.05, fogNear: 700, fogFar: 3600 },
+  cafeNight: { bg: '#2b2c5e', sun: '#ffb56e', sunI: 2.3, hemiSky: '#55508a', hemiGround: '#6a3a1e', hemiI: 0.55, rim: '#ffa060', rimI: 1.15, fill: '#6f7fd8', fillI: 0.35, env: 0.38, exposure: 1.0, fogNear: 700, fogFar: 3600 },
+  cafeXmas: { bg: '#6b6f9e', sun: '#ffc282', sunI: 2.5, hemiSky: '#8494d4', hemiGround: '#7a4a2a', hemiI: 0.7, rim: '#ff9c6a', rimI: 1.05, fill: '#a9c6ff', fillI: 0.5, env: 0.5, exposure: 1.02, fogNear: 700, fogFar: 3600 },
 };
 
 const THEME_LIGHT: Record<ThemeId, Partial<Lighting>> = {
@@ -34,6 +40,8 @@ const THEME_LIGHT: Record<ThemeId, Partial<Lighting>> = {
 };
 
 export function lightingFor(t: TabletopId, th: ThemeId): Lighting {
+  // A café room defines its own light (day, night, festive dusk), so it wins over the board theme.
+  if (t.startsWith('cafe')) return { ...BASE_LIGHTING, ...THEME_LIGHT[th], ...TABLE_LIGHT[t] };
   return { ...BASE_LIGHTING, ...TABLE_LIGHT[t], ...THEME_LIGHT[th] };
 }
 
@@ -45,7 +53,7 @@ function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D]
   return [c, c.getContext('2d')!];
 }
 
-function tex(c: HTMLCanvasElement, repeat: number, srgb = true): THREE.CanvasTexture {
+export function tex(c: HTMLCanvasElement, repeat: number, srgb = true): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -68,7 +76,7 @@ function noisePixels(ctx: CanvasRenderingContext2D, w: number, h: number, amt: n
   ctx.putImageData(img, 0, 0);
 }
 
-function oakTex(): HTMLCanvasElement {
+export function oakTex(): HTMLCanvasElement {
   const [c, ctx] = canvas(1024);
   const rand = new Rand(99);
   const plankH = 128;
@@ -356,14 +364,14 @@ const DECALS: Partial<Record<TabletopId, (d: DecalCtx) => void>> = {
   },
 };
 
-const VIGNETTE: Record<TabletopId, number> = { oak: 0.35, felt: 0.65, slate: 0.5, chart: 0.5, hearth: 0.45, snow: 0.3 };
+const VIGNETTE: Partial<Record<TabletopId, number>> = { oak: 0.35, felt: 0.65, slate: 0.5, chart: 0.5, hearth: 0.45, snow: 0.3 };
 
 /** Table plane + optional decal for a tabletop style at sea radius R. */
 export function makeTabletop(id: TabletopId, R: number): THREE.Group {
   const g = new THREE.Group();
   g.name = 'tabletop';
   g.userData.id = id;
-  const spec: Record<TabletopId, { c: () => HTMLCanvasElement; rep: number; rough: number; bump: number; tint?: string; sheen?: boolean }> = {
+  const spec: Partial<Record<TabletopId, { c: () => HTMLCanvasElement; rep: number; rough: number; bump: number; tint?: string; sheen?: boolean }>> = {
     oak: { c: oakTex, rep: 6, rough: 0.62, bump: 0.6 },
     felt: { c: feltTex, rep: 40, rough: 1, bump: 1.2, sheen: true },
     slate: { c: slateTex, rep: 10, rough: 0.55, bump: 0.8 },
@@ -371,7 +379,7 @@ export function makeTabletop(id: TabletopId, R: number): THREE.Group {
     hearth: { c: flagstoneTex, rep: 12, rough: 0.9, bump: 3 },
     snow: { c: quiltTex, rep: 10, rough: 0.95, bump: 1.4, sheen: true },
   };
-  const s = spec[id] ?? spec.oak;
+  const s = spec[id] ?? spec.oak!;
   const cv = s.c();
   const map = tex(cv, s.rep);
   const bump = tex(cv, s.rep, false);

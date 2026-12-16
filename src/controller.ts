@@ -1,6 +1,7 @@
 import { PERSONALITIES, decide, evaluateTrade, freshMemory, seedBotNoise, type BotMemory, type Personality } from './ai/bot';
 import { Sfx } from './audio/sfx';
 import { Music } from './audio/music';
+import { CustomMusic } from './audio/customMusic';
 import { MUSIC } from './scene/theme';
 import { chooseMusic } from './appearance';
 import {
@@ -19,7 +20,7 @@ import * as K from './engine/keeps';
 import { Input } from './input';
 import { settings } from './settings';
 import { TabletopCursor, type CursorBadge } from './ui/cursor';
-import { openSettings } from './ui/settingsModal';
+import { openSettings, renderCustomStatus } from './ui/settingsModal';
 import { RES_COLORS, RES_LABEL, DEV_LABEL, resourceIconURL } from './ui/icons';
 
 const HUMAN = 0;
@@ -48,6 +49,7 @@ export class Controller {
   private generation = 0;
   readonly sfx = new Sfx();
   readonly music = new Music();
+  readonly custom = new CustomMusic();
   readonly hud: Hud;
   readonly input = new Input();
   readonly cursor = new TabletopCursor();
@@ -70,13 +72,23 @@ export class Controller {
       uiClick: () => this.sfx.click(),
     });
     // Live-apply persisted settings.
-    this.sfx.onUnlock = (ctx) => this.music.attach(ctx);
+    this.sfx.onUnlock = (ctx) => {
+      this.music.attach(ctx);
+      // Resume a saved custom link after the first user gesture (autoplay policy).
+      const st = settings.get();
+      if (st.music === 'custom' && st.customUrl && !this.custom.hasSource) this.custom.load(st.customUrl);
+    };
+    this.custom.onStatus = renderCustomStatus;
     settings.subscribe((st) => {
       this.speed = st.speed;
       this.sfx.setVolumes(st);
       this.sfx.festive = st.theme === 'christmas';
       this.music.setVolumes(st);
-      this.music.setMode(st.music);
+      // Custom sources and procedural tracks are mutually exclusive: the generator crossfades out.
+      this.music.setMode(st.music === 'custom' ? 'off' : st.music);
+      this.custom.setVolume(st.muted ? 0 : st.master * st.musicVol);
+      this.custom.setLoop(st.customLoop);
+      this.custom.setActive(st.music === 'custom');
       this.scene.setAppearance({ tabletop: st.tabletop, border: st.border, theme: st.theme, snow: st.snow });
       document.body.classList.toggle('theme-xmas', st.theme === 'christmas');
       this.scene.cameraFollow = st.follow;
@@ -125,7 +137,7 @@ export class Controller {
     setInterval(() => { const st = this.scene.stats; this.hud.setFps(`${st.fps} fps · ${st.calls} draws · ${(st.triangles / 1000).toFixed(0)}k tris`); }, 1000);
   }
 
-  openSettings(tab?: string) { this.sfx.click(); openSettings(this.input, (id) => this.startTutorial(id), tab); }
+  openSettings(tab?: string) { this.sfx.click(); openSettings(this.input, (id) => this.startTutorial(id), tab, this.custom); }
 
   startTutorial(id: string) {
     this.tutorial.start(id);
@@ -595,7 +607,9 @@ export class Controller {
       state: () => this.s,
       stats: () => this.scene.stats,
       music: () => this.music.stats,
+      custom: () => this.custom.info,
       look: () => ({ ...this.scene.look }),
+      settings: (patch?: Record<string, unknown>) => { if (patch) settings.set(patch as never); return settings.get(); },
       vertexScreen: (v: number) => this.scene.vertexScreen(v),
       edgeScreen: (e: number) => this.scene.edgeScreen(e),
       hexScreen: (h: number) => this.scene.hexScreen(h),

@@ -257,6 +257,9 @@ html.hh-cursor-on, html.hh-cursor-on * { cursor: none !important; }
 .keycap { border: 1px solid var(--line); border-bottom-width: 3px; background: rgba(255,255,255,0.06); border-radius: 7px; padding: 4px 6px; font: 600 12px var(--sans); }
 .keycap:hover { background: rgba(255,255,255,0.13); }
 .keycap.listening { border-color: var(--gold-hi); color: var(--gold-hi); animation: glowpulse 1.2s infinite; }
+.keycap.fixed { display: block; text-align: center; opacity: 0.72; cursor: default; font-size: 11.5px; white-space: nowrap; }
+.keycap.fixed:hover { background: rgba(255,255,255,0.06); }
+.bind-row small { display: block; font-size: 11px; opacity: 0.65; }
 .tut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 2px 2px 6px; }
 @media (max-width: 560px) { .tut-grid { grid-template-columns: 1fr; } }
 .tut-pick { position: relative; text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px 14px 12px; min-height: 118px;
@@ -465,3 +468,16 @@ body.theme-xmas .brand::after { content: ' ❄'; font-size: 16px; color: #e6f2ff
 body.theme-xmas .die { background: linear-gradient(#ffffff, #dfeaf8); }
 body.theme-xmas .backdrop { background: rgba(8, 16, 32, 0.5); }
 body.theme-xmas .start { background: radial-gradient(ellipse at 50% 30%, rgba(30,46,80,0.35), rgba(8,14,28,0.88)); }
+
+/* Custom music source (Settings → Audio) */
+.custom-music { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,0.04); display: grid; gap: 8px; }
+.cm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cm-url { flex: 1 1 260px; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,0.28); color: inherit; font: 13px var(--sans); }
+.cm-url:focus { outline: none; border-color: var(--gold-hi); }
+.cm-loop { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; }
+.cm-status { font-size: 12.5px; line-height: 1.45; opacity: 0.85; min-height: 18px; }
+.cm-status[data-state="playing"] { color: #9fe0a8; }
+.cm-status[data-state="loading"] { color: var(--gold-hi); }
+.cm-status[data-state="error"] { color: #ff9a8a; }
+.music-pop .mp-custom { width: 100%; margin-top: 8px; }
+.music-pick[data-music="custom"] { grid-column: 1 / -1; }

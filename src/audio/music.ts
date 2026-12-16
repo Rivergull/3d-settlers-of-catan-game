@@ -467,6 +467,7 @@ export class Music {
   }
 
   setMode(id: MusicId, force = false) {
+    if (id === 'custom') id = 'off'; // custom sources play outside the procedural engine
     if (id === this.mode && !force) return;
     this.mode = id;
     const ctx = this.ctx;
