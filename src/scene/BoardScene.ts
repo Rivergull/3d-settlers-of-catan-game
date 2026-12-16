@@ -862,7 +862,7 @@ export class BoardScene {
   shipScreen(e: number) { return this.screenOf(this.shipPose(e).pos.setY(0.05)); }
   get stats() {
     const i = this.renderer.info;
-    return { fps: this.fps, calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
+    return { fps: this.fps, calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 };
   }
 
   // ───────────────────────── frame loop ─────────────────────────
